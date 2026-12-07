@@ -1,0 +1,17 @@
+import Phaser from 'phaser';
+import { H, RES, W } from './config';
+import { BootScene } from './scenes/Boot';
+import { RunScene } from './scenes/Run';
+
+new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: 'game',
+  width: W * RES,
+  height: H * RES,
+  backgroundColor: '#ffffff',
+  pixelArt: true,
+  roundPixels: true,
+  input: { activePointers: 3 },
+  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  scene: [BootScene, RunScene],
+});

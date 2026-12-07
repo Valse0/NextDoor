@@ -41,7 +41,7 @@ docs/               design docs
 
 ## Working rules
 
-- Small commits, one purpose each. Work on a branch, never force-push.
+- Small commits, one purpose each. The owner approved pushing directly to `main`; never force-push. Make sure `npm run build` passes before every push.
 - Keep the game playable after every milestone. Build milestone by milestone (see `docs/ROADMAP.md`), do not build everything at once.
 - Reuse free assets (Kenney, CC0). Do not make placeholder art when an asset exists. Check the license and record it in `CREDITS.md`.
 - Gameplay feel beats technical elegance: tune numbers in `src/data/`, not in logic.

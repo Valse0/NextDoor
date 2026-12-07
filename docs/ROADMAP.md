@@ -2,11 +2,11 @@
 
 Her aşama bittiğinde oyun çalışır durumda olmalı. Bir aşama bitmeden diğerine geçilmez.
 
-## M0 — İskelet
+## M0 — İskelet ✅
 Vite + Phaser + TypeScript, dikey 360x640 ekran, boş Run sahnesi, GitHub Pages'e otomatik yayın (telefonda test linki).
 Bitti sayılır: telefonda linki açınca beyaz ekranda bir kare hareket ediyor.
 
-## M1 — Oda ve kapı döngüsü
+## M1 — Oda ve kapı döngüsü ✅
 Çizgili oda, joystick ile hareket, iki kapı + levha, kapı seçimi, daire perdeli geçiş, 10 oda boyunca (boş) ilerleme.
 Bitti sayılır: iki kapıdan birini seçip sonraki odaya geçebiliyorum, sonrakini önceden göremiyorum.
 

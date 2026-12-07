@@ -12,4 +12,13 @@ Platform: önce web (itch.io), sonra Android APK. Dikey ekran, tek başparmakla 
 
 ## Durum
 
-Tasarım aşaması. Kod henüz başlamadı (M0 sırada).
+M0 ve M1 tamam: oda, iki kapı, kapı seçimi ve oda geçişi çalışıyor. Savaş M2'de gelecek.
+
+## Çalıştırma
+
+```
+npm install
+npm run dev      # geliştirme (telefonda aynı ağdan açılır)
+npm run build    # üretim derlemesi (dist/)
+npm run check    # kapı kurallarını 5000 sahte run ile test eder
+```

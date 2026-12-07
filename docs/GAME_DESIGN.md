@@ -9,9 +9,9 @@ Bir odada savaş, iki kapıdan birini seç, güçlen, 10 oda sonra Kapıcı'yı 
 ## 2. Run yapısı
 
 - 10 oda + 11. oda boss. Oda numarası HUD'da görünür.
-- Oda 1: başlangıç silahı seçimi (iki kapı = iki farklı silah, 3 silahtan rastgele 2'si).
-- Oda 5: sabit elite odası, çıkışında iyileşme kapısı garantili.
-- Oda 10: sabit "hazırlık" odası (iyileşme veya silah yükseltme seçimi), sonra boss.
+- Oda 1: başlangıç silahı seçimi (iki kapı = iki farklı silah, 3 silahtan rastgele 2'si). Oda 2 her zaman risk 1 savaştır (ısınma), ödül rengi rastgele.
+- Oda 5: sabit elite odası (oda 4'teki iki kapı da elite: risk 3 ve risk 2, seçim ödül rengidir), çıkışında iyileşme kapısı garantili.
+- Oda 10: sabit "hazırlık" odası (oda 9'daki kapılar: iyileşme veya silah yükseltme), odadan çıkınca tek bir büyük boss kapısı vardır.
 - Diğer odalar kapı kurallarıyla üretilir (bölüm 3).
 - Her run bir seed ile üretilir. Aynı seed aynı kapıları verir (hata ayıklama ve ileride günlük run için).
 
@@ -32,7 +32,7 @@ Kapı çifti üretim kuralları (kapıları anlamlı seçim yapar):
 - Her çiftte en az biri "güvenli" (risk 1 veya iyileşme/olay), en az biri "riskli" (risk 2-3) olmaya çalışır; ilk 2 odada ikisi de risk 1.
 - Can %40'ın altındaysa kapılardan biri garanti iyileşme odası olur.
 - Üst üste 3 savaş odası çıkmaz.
-- Elite en erken oda 4'te çıkar, run başına en fazla 2 elite.
+- Oda 5 sabit elite'tir. Rastgele elite en erken oda 7'de çıkar; run başına toplam en fazla 2 elite (oda 5 dahil). Elite'ten sonraki kapı çiftinde iyileşme garantilidir.
 
 Kapı akışı (brief'teki 5 adım):
 
@@ -117,6 +117,8 @@ Kart sayısı: risk 1 = 2 kart, risk 2 = 3 kart, risk 3 = 3 kart ve biri seviye 
 - Şok Dalgası + Kayma İzi: dash tek hamlede hem alan hasarı hem saldırı hızı verir.
 - Kan Bedeli + Yankı: çift vuruş iki kez iyileştirir.
 - Cam Kılıç + Kabuk: dengeyi tutarsan çok güçlü, dalgın kalırsan tek vuruşta ölürsün.
+
+**Strateji ve şans dengesi**: strateji kapıda ve kart seçiminde, şans kartların çekilişinde ve olaylarda. Kartlar renkten rastgele çekilir (aynı kart tekrar gelirse seviye atlar, bu yüzden "elimdekini mi güçlendireyim, yenisini mi alayım" sorusu doğar). Şansı yumuşatmak için: her kart seçiminde bir kez **yeniden çek** hakkı (run başına 2 hak). Şansı büyütmek için: sandık odaları ve olaylar bilerek bahis içerir.
 
 ## 6. Oda tipleri
 
