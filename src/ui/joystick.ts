@@ -4,6 +4,7 @@ import { COLOR } from '../config';
 /** Floating virtual joystick: touch anywhere inside `area`, drag to steer. */
 export class Joystick {
   readonly vec = new Phaser.Math.Vector2(0, 0);
+  enabled = true;
   private pointerId = -1;
   private origin = new Phaser.Math.Vector2();
   private readonly radius = 44;
@@ -35,7 +36,7 @@ export class Joystick {
   }
 
   private onDown(p: Phaser.Input.Pointer): void {
-    if (this.pointerId !== -1) return;
+    if (!this.enabled || this.pointerId !== -1) return;
     const w = this.world(p);
     if (!this.area.contains(w.x, w.y)) return;
     this.pointerId = p.id;

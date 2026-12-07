@@ -19,7 +19,7 @@ export function generateOffers(run: RunState): DoorOffer[] {
   if (target === FINAL_ROOM + 1) return [{ type: 'boss', color: 'neutral', risk: 3 }];
 
   let pair: DoorOffer[];
-  if (target === 5) pair = fixedElitePair(rng);
+  if (target === 5) pair = fixedElitePair(run, rng);
   else if (target === FINAL_ROOM) pair = prepPair(run, rng);
   else pair = generalPair(run, target, rng);
 
@@ -33,9 +33,13 @@ function weaponPicks(rng: Rng): DoorOffer[] {
   return [a, b].map((weaponId) => ({ type: 'weapon' as const, color: 'neutral' as const, risk: 0, weaponId }));
 }
 
-/** Room 5: both doors are elites (risk 3 and risk 2), so the choice is the reward color. */
-function fixedElitePair(rng: Rng): DoorOffer[] {
+/**
+ * Room 5 is the fixed elite room: both doors are elites (risk 3 and risk 2), so the choice is the reward color.
+ * Exception: when HP is below 40% one door becomes a heal room, so the player is never forced into an elite nearly dead.
+ */
+function fixedElitePair(run: RunState, rng: Rng): DoorOffer[] {
   const [c1, c2] = twoDifferentColors(rng);
+  if (run.hp / run.maxHp < 0.4) return [makeOffer('heal', 0, 'green'), { type: 'elite', color: c1 === 'green' ? c2 : c1, risk: 2 }];
   return [
     { type: 'elite', color: c1, risk: 3 },
     { type: 'elite', color: c2, risk: 2 },

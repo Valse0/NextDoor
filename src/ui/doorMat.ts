@@ -33,7 +33,7 @@ export class DoorMat extends Phaser.GameObjects.Container {
     const caption = weapon ? 'SİLAH SEÇ' : offer.color === 'neutral' ? def.caption ?? '' : col.name;
     this.add(makeText(scene, 0, -hh + 7.5, caption, { size: 9, color: '#ffffff' }));
 
-    const icon = glyph(scene, weapon ? weapon.icon : def.icon, -26, 4, 24);
+    const icon = glyph(scene, weapon ? weapon.icon : def.icon, -26, 4, 32);
     this.add(icon);
 
     const label = weapon ? weapon.name : def.label;
@@ -43,7 +43,7 @@ export class DoorMat extends Phaser.GameObjects.Container {
       const step = 14;
       for (let i = 0; i < offer.risk; i++) {
         const sx = 18 + (i - (offer.risk - 1) / 2) * step;
-        this.add(glyph(scene, 'g_skull', sx, 15, 12));
+        this.add(glyph(scene, 'g_skull', sx, 15, 14));
       }
     } else {
       const hint = offer.type === 'heal' ? '+%40 CAN' : offer.type === 'weapon' && !weapon ? 'SEVİYE +1' : '';

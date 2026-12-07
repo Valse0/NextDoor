@@ -1,13 +1,16 @@
 import Phaser from 'phaser';
-import { makeGlyphTextures } from '../ui/glyphs';
+import { preloadTiles } from '../ui/glyphs';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('Boot');
   }
 
+  preload(): void {
+    preloadTiles(this);
+  }
+
   create(): void {
-    makeGlyphTextures(this);
-    this.scene.start('Run');
+    this.scene.start(new URLSearchParams(window.location.search).has('skipmenu') ? 'Run' : 'Menu');
   }
 }

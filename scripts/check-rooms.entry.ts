@@ -1,4 +1,4 @@
-import { enterRoom, newRun, applyTempM1Damage, type DoorOffer } from '../src/systems/progression';
+import { enterRoom, newRun, type DoorOffer } from '../src/systems/progression';
 import { generateOffers } from '../src/systems/rooms';
 import { Rng } from '../src/systems/rng';
 
@@ -34,19 +34,24 @@ for (let seed = 1; seed <= RUNS; seed++) {
     const [a, b] = offers;
 
     if (run.roomNo > 1) {
-      if (a.type === b.type && !(target === 5)) fail(seed, `room ${run.roomNo}: both doors are ${a.type}`);
+      if (a.type === b.type && target !== 5) fail(seed, `room ${run.roomNo}: both doors are ${a.type}`);
       if (a.color === b.color && a.color !== 'neutral') fail(seed, `room ${run.roomNo}: same color ${a.color}`);
       if (target <= 3 && [a, b].some((o) => o.type === 'combat' && o.risk !== 1)) fail(seed, `room ${run.roomNo}: early combat risk != 1`);
       if (run.hp / run.maxHp < 0.4 && !offers.some((o) => o.type === 'heal')) fail(seed, `room ${run.roomNo}: low hp but no heal door`);
       if (run.current.type === 'elite' && !offers.some((o) => o.type === 'heal')) fail(seed, `room ${run.roomNo}: no heal after elite`);
-      if (target === 5 && !offers.every((o) => o.type === 'elite')) fail(seed, 'room 5 must be elite');
+      if (target === 5) {
+        const lowHp = run.hp / run.maxHp < 0.4;
+        const ok = lowHp ? offers.some((o) => o.type === 'heal') && offers.some((o) => o.type === 'elite') : offers.every((o) => o.type === 'elite');
+        if (!ok) fail(seed, 'room 5 must be two elites (or heal + elite when hp is low)');
+      }
       if (target === 10 && !(offers.some((o) => o.type === 'heal') && offers.some((o) => o.type === 'weapon' || o.type === 'event'))) fail(seed, 'room 10 must be heal + weapon/event');
       if (target !== 5 && target < 7 && offers.some((o) => o.type === 'elite')) fail(seed, `elite offered too early (room ${target})`);
     }
 
     const choice: DoorOffer = pick.pick(offers);
     enterRoom(run, choice);
-    applyTempM1Damage(run);
+    // stand-in for combat damage so the heal rules get exercised
+    run.hp = Math.max(1, run.hp - pick.int(0, run.current.type === 'elite' ? 40 : 22));
     count(run.current.type);
 
     const tail = run.history.slice(-3);

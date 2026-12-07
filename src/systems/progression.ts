@@ -2,6 +2,7 @@ import { FINAL_ROOM } from '../config';
 import type { WeaponId } from '../data/weapons';
 import { MAX_WEAPON_LEVEL } from '../data/weapons';
 import type { ColorId } from '../data/colors';
+import type { UpgradeId } from '../data/upgrades';
 import { REWARD_COLORS } from '../data/colors';
 import type { RoomTypeId } from '../data/rooms';
 import { Rng, hashSeed } from './rng';
@@ -26,7 +27,13 @@ export interface RunState {
   history: RoomTypeId[]; // types of every room entered, in order (includes the current one)
   elites: number;
   rerolls: number;
+  upgrades: Partial<Record<UpgradeId, number>>; // level per upgrade (max 3)
+  kills: number;
+  maxHpBonus: number; // permanent max HP changes from events (can be negative)
+  eventId: 'altar' | 'merchant' | null; // which event the current event room holds
 }
+
+export type EventId = 'altar' | 'merchant';
 
 export function newRun(seed: number, hpRatio = 1): RunState {
   const maxHp = 100;
@@ -41,7 +48,20 @@ export function newRun(seed: number, hpRatio = 1): RunState {
     history: ['start'],
     elites: 0,
     rerolls: 2,
+    upgrades: {},
+    kills: 0,
+    maxHpBonus: 0,
+    eventId: null,
   };
+}
+
+/** Test helper (?room=N): jump straight into room N with the starter weapon. */
+export function startAt(run: RunState, roomNo: number): void {
+  run.weapon = 'sword';
+  run.weaponLevel = 1;
+  run.roomNo = roomNo;
+  run.current = roomNo > FINAL_ROOM ? { type: 'boss', color: 'neutral', risk: 3 } : { type: 'combat', color: 'red', risk: 2 };
+  run.history = ['start', ...Array.from({ length: roomNo - 1 }, () => run.current.type)];
 }
 
 /** Move the run into the room behind the chosen door and apply its immediate effects. */
@@ -57,6 +77,7 @@ export function enterRoom(run: RunState, offer: DoorOffer): void {
   }
   run.roomNo += 1;
   run.history.push(run.current.type);
+  run.eventId = run.current.type === 'event' ? (new Rng(hashSeed(run.seed, 300 + run.roomNo)).chance(0.5) ? 'altar' : 'merchant') : null;
 
   switch (run.current.type) {
     case 'heal':
@@ -75,14 +96,4 @@ export function enterRoom(run: RunState, offer: DoorOffer): void {
 
 export function isBossReached(run: RunState): boolean {
   return run.roomNo > FINAL_ROOM;
-}
-
-/**
- * TEMPORARY (M1 only): there is no combat yet, so fights cost some HP.
- * This lets the heal-door rules be exercised. Remove in M2 when real damage exists.
- */
-export function applyTempM1Damage(run: RunState): void {
-  const t = run.current.type;
-  if (t === 'combat') run.hp = Math.max(1, run.hp - run.current.risk * 8);
-  else if (t === 'elite') run.hp = Math.max(1, run.hp - 22);
 }
