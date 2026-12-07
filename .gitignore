@@ -6,3 +6,6 @@ dist/
 *.jks
 android/app/build/
 .env
+
+# Capacitor (generated in CI)
+/android/
