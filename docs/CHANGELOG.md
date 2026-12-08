@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 0.3.0 - Yeni görünüm, yeni kontroller, yeni elitler
+
+- Görseller: sahibinin hazırlattığı çizimlerden (assets-src) kesilen line-art atlası (`scripts/extract-art.py` -> `public/assets/art/`). Kenney 1-Bit Pack artık kullanılmıyor. Yumuşak kenarlı çizim için `pixelArt` kapatıldı.
+- Kontroller: görünmez, yüzen joystick (HUD dışında her yere dokun). Dash düğmesi kalktı: hızlı kaydırıp bırakma = dash. GİR düğmesi kalktı: levhaya yürü ve kapıya doğru it (veya levhaya dokun). Duraklatma menüsü (ses aç/kapat), arka plana geçince otomatik duraklatma.
+- 6 kahraman, her biri kendi silahıyla: Savaşçı (kılıç), Büyücü (asa), Haydut (hançer), Okçu (yay, yeni), Şifacı (topuz, yeni), Barbar (balta, yeni). Oda 1 artık kahraman seçimi; kahramanların yürüme/saldırı/dash pozları var.
+- Yeni düşmanlar: Balçık (bölünür), Hayalet (görünmez olur), İskelet (kemik yelpazesi), Örümcek (yavaşlatan ağ).
+- Elitler yeniden tasarlandı: "Dev + rastgele mod" yerine kendi saldırı setleri olan 4 mini boss (Kurt, Örümcek Ana, Boynuzlu, Ağıtçı); yarı canda öfke ve eskort.
+- Düşmanlar kırmızı büyü dairesinden doğar; boss odasında tek büyük kilitli kapı, boss ölünce kapı kırılır.
+- Yeni arayüz: çift çizgili çerçeveler, ikonlu kartlar, kahraman portreli sonuç ekranı, yeni menü. HUD'a dash noktaları ve duraklatma düğmesi eklendi; oda biraz aşağı alındı, böylece HUD kapıların üstüne binmiyor.
+- Test: `?hero=<silah>` ve `?elite` (veya `?elite=wolf|brood|fiend|banshee`) parametreleri.
+
 ## 0.2.0 - Oynanabilir sürüm (M2-M5)
 
 - Kenney 1-Bit Pack sprite'ları entegre edildi (CC0, bkz. CREDITS.md).

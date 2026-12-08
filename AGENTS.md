@@ -4,7 +4,7 @@ Read `docs/GAME_DESIGN.md` first. It is the single source of truth for game rule
 
 ## Project
 
-2D pixel-art roguelite for mobile (portrait). Pick one of two doors per room, fight, upgrade, beat the boss after 10 rooms. Ships as web (itch.io) first, then Android APK.
+2D line-art roguelite for mobile (portrait). Pick one of two doors per room, fight, upgrade, beat the boss after 10 rooms. Ships as web (itch.io) first, then Android APK.
 
 The owner is a designer, not a programmer. Keep steps simple, never ask them to edit code by hand, and explain anything they must click in plain Turkish.
 
@@ -12,7 +12,7 @@ The owner is a designer, not a programmer. Keep steps simple, never ask them to 
 
 - Phaser 3 + TypeScript + Vite
 - Capacitor for the Android APK (built by GitHub Actions, no local Android Studio)
-- Logical resolution 360x640, `pixelArt: true`, integer scaling
+- Logical resolution 360x640 rendered at 2x, antialiased line art (`pixelArt` off)
 - No other runtime dependencies without a strong reason
 
 ## Architecture rules
@@ -34,8 +34,8 @@ src/
   scenes/           Boot, Menu, Run, Result
   systems/          one file per system
   data/             enemies.ts, upgrades.ts, rooms.ts, weapons.ts, bosses.ts
-  ui/               HUD, cards, joystick, dash button
-public/assets/      Kenney sprites and audio (credit in CREDITS.md)
+  ui/               HUD, cards, joystick, door mats, panels
+public/assets/art/  sprite atlas cut from assets-src/ by scripts/extract-art.py (credit in CREDITS.md)
 docs/               design docs
 ```
 
@@ -43,7 +43,7 @@ docs/               design docs
 
 - Small commits, one purpose each. The owner approved pushing directly to `main`; never force-push. Make sure `npm run build` passes before every push.
 - Keep the game playable after every milestone. Build milestone by milestone (see `docs/ROADMAP.md`), do not build everything at once.
-- Reuse free assets (Kenney, CC0). Do not make placeholder art when an asset exists. Check the license and record it in `CREDITS.md`.
+- Art comes from the owner's drawings in `assets-src/`; add sprites by extending `scripts/extract-art.py` and regenerating the atlas. Other free assets (CC0) are fine; check the license and record it in `CREDITS.md`. Do not make placeholder art when an asset exists.
 - Gameplay feel beats technical elegance: tune numbers in `src/data/`, not in logic.
 - Mobile performance first: sprite sheets, object pooling for bullets and enemies, no per-frame allocations in hot loops.
 - Never commit secrets, keystores or `node_modules`.
