@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import { COLOR, H, RES, W } from '../config';
+import { HEROES, WANDERER } from '../data/heroes';
 import { audio } from '../systems/audio';
-import { glyph } from '../ui/glyphs';
+import { frameButton } from '../ui/frame';
+import { ART, glyph } from '../ui/glyphs';
 import { makeText } from '../ui/text';
 
 export class MenuScene extends Phaser.Scene {
@@ -15,16 +17,25 @@ export class MenuScene extends Phaser.Scene {
     cam.centerOn(W / 2, H / 2);
     cam.setBackgroundColor(0xffffff);
 
-    // a big black door as the logo
+    // the big door logo with the wanderer in front of it
+    const arch = this.add.image(W / 2, 250, ART, 'archdoor').setOrigin(0.5, 1);
+    arch.setScale(150 / arch.frame.width);
     const g = this.add.graphics();
-    g.fillStyle(COLOR.black, 1).fillRect(130, 110, 100, 140);
-    g.fillStyle(COLOR.white, 1).fillRect(138, 118, 84, 132);
-    g.lineStyle(3, COLOR.black, 1).strokeRect(146, 128, 68, 46).strokeRect(146, 184, 68, 56);
-    g.fillStyle(COLOR.black, 1).fillCircle(204, 214, 4);
-    glyph(this, 'player', 180, 290, 48);
+    g.lineStyle(3, COLOR.black, 1).lineBetween(40, 250, W - 40, 250);
+    const wand = glyph(this, WANDERER.walk[0], W / 2, 228, 44);
+    this.tweens.add({ targets: wand, y: 224, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
-    makeText(this, W / 2, 342, 'THE NEXT DOOR', { size: 26 });
-    makeText(this, W / 2, 372, 'iki kapı. tek seçim.', { size: 12, bold: false, color: '#777777' });
+    makeText(this, W / 2, 286, 'THE NEXT DOOR', { size: 28 });
+    makeText(this, W / 2, 314, 'iki kapı. tek seçim.', { size: 12, bold: false, color: '#777777' });
+
+    // the six heroes you can become
+    const heroes = Object.values(HEROES);
+    heroes.forEach((h, i) => {
+      const x = 40 + i * 56;
+      const img = glyph(this, h.walk[0], x, 368, 40);
+      this.tweens.add({ targets: img, y: 364, duration: 500 + i * 60, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: i * 90 });
+      makeText(this, x, 396, h.name, { size: 7, color: '#666666' });
+    });
 
     let best = '';
     try {
@@ -34,20 +45,21 @@ export class MenuScene extends Phaser.Scene {
     } catch {
       /* ignore */
     }
-    if (best) makeText(this, W / 2, 400, best, { size: 10, bold: false, color: '#999999' });
+    if (best) {
+      glyph(this, 'u_trophy', W / 2 - 96, 424, 14);
+      makeText(this, W / 2 + 8, 424, best, { size: 10, bold: false, color: '#888888' });
+    }
 
-    const btn = this.add.rectangle(W / 2, 470, 220, 62, COLOR.black, 1).setInteractive({ useHandCursor: true });
-    makeText(this, W / 2, 470, 'BAŞLA', { size: 22, color: '#ffffff' });
     const start = (): void => {
       audio.unlock();
       audio.startMusic();
       audio.sfx('door');
       this.scene.start('Run');
     };
-    btn.on('pointerdown', start);
+    frameButton(this, W / 2, 482, 230, 64, 'BAŞLA', start, { dark: true, size: 22, icon: 'u_play' });
     this.input.keyboard?.once('keydown-ENTER', start);
     this.input.keyboard?.once('keydown-SPACE', start);
 
-    makeText(this, W / 2, 560, 'sol: hareket   sağ: dash / gir\nsaldırı otomatik', { size: 10, bold: false, color: '#999999' });
+    makeText(this, W / 2, 566, 'ekrana dokun ve sürükle: yürü\nhızlı kaydırıp bırak: atıl (dash)\nsaldırı otomatik', { size: 10, bold: false, color: '#999999' });
   }
 }

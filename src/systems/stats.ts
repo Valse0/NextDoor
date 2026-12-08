@@ -12,6 +12,10 @@ export interface Stats {
   kind: 'arc' | 'bolt';
   arcDeg: number;
   bolts: number;
+  bolt: 'comet' | 'arrow';
+  boltSpeed: number;
+  pierce: number; // extra enemies a projectile passes through
+  knockback: number;
   speed: number;
   critChance: number;
   critMult: number;
@@ -72,10 +76,14 @@ export function computeStats(run: RunState): Stats {
     maxHp,
     damage,
     interval,
-    range: w.range,
+    range: wl.range ?? w.range,
     kind: w.kind,
     arcDeg: wl.arcDeg ?? 90,
     bolts: wl.bolts ?? 1,
+    bolt: w.bolt ?? 'comet',
+    boltSpeed: w.boltSpeed ?? 270,
+    pierce: wl.pierce ?? 0,
+    knockback: wl.knockback ?? 0,
     speed,
     critChance: Math.min(0.95, 0.05 + 0.08 * lv('crit') + (wl.critBonus ?? 0)),
     critMult: mastery.red >= 5 ? 2.5 : 2,
@@ -83,7 +91,7 @@ export function computeStats(run: RunState): Stats {
     dashCharges: mastery.blue >= 5 ? 2 : 1,
     taken: Math.max(0.2, 1 - 0.08 * lv('shell')),
     roomHeal: 0.06 * lv('renew') + (mastery.green >= 5 ? 0.1 : 0),
-    lifeOnKill: lv('bloodprice'),
+    lifeOnKill: lv('bloodprice') + (wl.healOnKill ?? 0),
     shockPct: lv('shock') > 0 ? (0.6 + 0.3 * (lv('shock') - 1)) * specialBoost : 0,
     shockRadius: lv('shock') > 0 ? (50 + 10 * lv('shock')) * slipSynergy * areaBoost : 0,
     chainBounces: lv('chain'),

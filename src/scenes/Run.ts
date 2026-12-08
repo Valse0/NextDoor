@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
 import { COLOR, DOOR_X, FINAL_ROOM, H, INNER, PLAYER_RADIUS, RES, ROOM, W } from '../config';
 import { COLORS, type RewardColorId } from '../data/colors';
+import type { EnemyId } from '../data/enemies';
+import { HEROES, WANDERER, type HeroDef } from '../data/heroes';
 import { UPGRADES, type UpgradeId } from '../data/upgrades';
-import { WEAPONS } from '../data/weapons';
+import { WEAPONS, type WeaponId } from '../data/weapons';
 import { audio } from '../systems/audio';
 import { Combat, type CombatHooks } from '../systems/combat';
 import { enterRoom, newRun, startAt, type DoorOffer, type RunState } from '../systems/progression';
@@ -13,10 +15,10 @@ import { refreshRunStats, type Stats } from '../systems/stats';
 import { CardPicker } from '../ui/cards';
 import { DoorMat } from '../ui/doorMat';
 import { DoorView } from '../ui/doorView';
-import { TILES_KEY, frameOf, glyph } from '../ui/glyphs';
+import { ART, frameName } from '../ui/glyphs';
 import { Hud } from '../ui/hud';
 import { Joystick } from '../ui/joystick';
-import { ChoicePanel, showEndPanel } from '../ui/panels';
+import { ChoicePanel, showEndPanel, showPausePanel } from '../ui/panels';
 import { makeText } from '../ui/text';
 
 interface DoorSlot {
@@ -26,10 +28,10 @@ interface DoorSlot {
   x: number;
 }
 
-type Phase = 'play' | 'enter' | 'transition' | 'reward' | 'dead' | 'end';
+type Phase = 'play' | 'enter' | 'transition' | 'reward' | 'dead' | 'end' | 'paused';
 
 const SPAWN = { x: W / 2, y: INNER.y + INNER.h - 36 };
-const BTN = { x: 300, y: 572, r: 38 };
+const PUSH_TIME = 0.38; // seconds of pushing into a door to enter it
 const FIGHT_TYPES = ['combat', 'elite'];
 const LOCKED_TYPES = ['combat', 'elite', 'event', 'chest', 'boss'];
 
@@ -41,12 +43,19 @@ export class RunScene extends Phaser.Scene {
   private slots: DoorSlot[] = [];
   private nearSlot: DoorSlot | null = null;
   private player!: Phaser.GameObjects.Image;
+  private hero: HeroDef = WANDERER;
+  private heroScale = 1;
+  private animT = 0;
+  private attackPose = 0;
+  private attackAngle = 0;
+  private hurtT = 0;
+  private pushT = 0;
+  private enterHint?: Phaser.GameObjects.Text;
+  private bossDoor?: DoorView;
+  private pausedFrom: Phase = 'play';
   private joystick!: Joystick;
   private hud!: Hud;
   private combat!: Combat;
-  private btn!: Phaser.GameObjects.Arc;
-  private btnText!: Phaser.GameObjects.Text;
-  private btnCd!: Phaser.GameObjects.Graphics;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: Record<'W' | 'A' | 'S' | 'D' | 'SHIFT' | 'X', Phaser.Input.Keyboard.Key>;
   private cover!: Phaser.GameObjects.Graphics;
@@ -88,6 +97,9 @@ export class RunScene extends Phaser.Scene {
     this.run = newRun(seed, hpParam ? Math.min(1, Math.max(0.01, Number(hpParam) / 100)) : 1);
     const roomParam = Number(params.get('room') ?? 0);
     if (roomParam > 1) startAt(this.run, Math.min(roomParam, FINAL_ROOM + 1));
+    const heroParam = params.get('hero');
+    if (heroParam && heroParam in WEAPONS && this.run.weapon) this.run.weapon = heroParam as WeaponId;
+    if (params.has('elite') && roomParam > 1 && roomParam <= FINAL_ROOM) this.run.current = { type: 'elite', color: 'red', risk: 3 };
     this.botOn = params.has('bot');
     this.god = params.has('god');
     this.speed = Math.max(1, Math.min(8, Number(params.get('speed') ?? 1) || 1));
@@ -103,6 +115,11 @@ export class RunScene extends Phaser.Scene {
     this.slipT = 0;
     this.runTime = 0;
     this.fightRoom = false;
+    this.pushT = 0;
+    this.attackPose = 0;
+    this.hurtT = 0;
+    this.bossDoor = undefined;
+    this.hero = this.run.weapon ? HEROES[this.run.weapon] : WANDERER;
   }
 
   create(): void {
@@ -117,11 +134,13 @@ export class RunScene extends Phaser.Scene {
 
     this.stats = refreshRunStats(this.run);
     this.dashCharges = this.stats.dashCharges;
-    this.hud = new Hud(this, this.run.seed);
+    this.hud = new Hud(this, this.run.seed, () => this.pauseGame());
     this.hud.update(this.run);
 
-    this.player = glyph(this, 'player', SPAWN.x, SPAWN.y, 32).setDepth(20);
-    this.joystick = new Joystick(this, new Phaser.Geom.Rectangle(0, 90, 190, H - 90), { x: 72, y: 574 });
+    this.player = this.add.image(SPAWN.x, SPAWN.y, ART, frameName(this.hero.walk[0])).setDepth(20);
+    this.setHero(this.hero);
+    this.joystick = new Joystick(this, new Phaser.Geom.Rectangle(0, 80, W, H - 80));
+    this.joystick.onFlick = (dx, dy) => this.tryDash(dx, dy);
 
     const hooks: CombatHooks = {
       getPlayer: () => ({ x: this.player.x, y: this.player.y, r: PLAYER_RADIUS }),
@@ -132,15 +151,25 @@ export class RunScene extends Phaser.Scene {
       },
       shake: (ms, i) => this.cameras.main.shake(ms, i),
       attackSpeedMult: () => (this.slipT > 0 ? 1 + this.stats.slipBonus : 1),
+      onAttack: (angle) => {
+        this.attackPose = 0.16;
+        this.attackAngle = angle;
+      },
+      onEliteSpawn: (name) => {
+        this.combat.floatText(W / 2, 280, `ELİT: ${name}`, '#E63946', 20);
+        this.hud.setBoss(`ELİT: ${name}`, 1);
+      },
       onCleared: () => this.onRoomCleared(),
       onBossPhase: (p) => {
         this.combat.floatText(W / 2, 300, `FAZ ${p}`, '#E63946', 22);
       },
-      onBossDead: () => this.win(),
+      onBossDead: () => {
+        this.bossDoor?.shatter();
+        this.win();
+      },
     };
     this.combat = new Combat(this, this.run, hooks, () => this.stats, new Rng(hashSeed(this.run.seed, 5000)));
 
-    this.createButton();
     this.createIris();
 
     const kb = this.input.keyboard!;
@@ -167,6 +196,18 @@ export class RunScene extends Phaser.Scene {
     this.input.once('pointerdown', unlock);
     kb.once('keydown', unlock);
 
+    // a phone call or switching apps pauses the run
+    const onHidden = () => this.pauseGame();
+    this.game.events.on(Phaser.Core.Events.HIDDEN, onHidden);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden));
+    const esc = () => this.pauseGame();
+    kb.on('keydown-ESC', esc);
+    kb.on('keydown-P', esc);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      kb.off('keydown-ESC', esc);
+      kb.off('keydown-P', esc);
+    });
+
     if (new URLSearchParams(window.location.search).has('debug')) (window as unknown as { __nd: RunScene }).__nd = this;
 
     this.buildRoom();
@@ -184,34 +225,74 @@ export class RunScene extends Phaser.Scene {
     this.rewardRng = new Rng(hashSeed(this.run.seed, 700 + this.run.roomNo));
 
     const offers = generateOffers(this.run);
-    const xs = offers.length === 1 ? [DOOR_X.center] : [DOOR_X.left, DOOR_X.right];
-    const isBossDoor = offers.length === 1 && offers[0].type === 'boss';
-    const gapHalf = isBossDoor ? (DoorView.FRAME_W * 1.35) / 2 : DoorView.FRAME_W / 2;
+    const isBossRoom = this.run.roomNo > FINAL_ROOM;
+    const xs = offers.length === 1 || isBossRoom ? [DOOR_X.center] : [DOOR_X.left, DOOR_X.right];
+    const bigDoor = (offers.length === 1 && offers[0].type === 'boss') || isBossRoom;
+    const gapHalf = bigDoor ? (DoorView.FRAME_W * 1.35) / 2 - 4 : DoorView.FRAME_W / 2 - 4;
+    const gaps = offers.length || isBossRoom ? xs : [];
 
-    // walls (top wall has gaps for the doors)
+    // brick walls (the top wall has gaps for the doors, the bottom one for the entry door)
     const g = this.add.graphics();
-    g.fillStyle(COLOR.black, 1);
-    g.fillRect(ROOM.x, ROOM.y, ROOM.wall, ROOM.h);
-    g.fillRect(ROOM.x + ROOM.w - ROOM.wall, ROOM.y, ROOM.wall, ROOM.h);
-    g.fillRect(ROOM.x, ROOM.y + ROOM.h - ROOM.wall, ROOM.w, ROOM.wall);
+    const segs: [number, number, number, number][] = [
+      [ROOM.x, ROOM.y, ROOM.wall, ROOM.h],
+      [ROOM.x + ROOM.w - ROOM.wall, ROOM.y, ROOM.wall, ROOM.h],
+      [ROOM.x, ROOM.y + ROOM.h - ROOM.wall, ROOM.w, ROOM.wall],
+    ];
     let cursor = ROOM.x;
-    for (const dx of offers.length ? xs : []) {
-      g.fillRect(cursor, ROOM.y, dx - gapHalf - cursor, ROOM.wall);
+    for (const dx of gaps) {
+      segs.push([cursor, ROOM.y, dx - gapHalf - cursor, ROOM.wall]);
       cursor = dx + gapHalf;
     }
-    g.fillRect(cursor, ROOM.y, ROOM.x + ROOM.w - cursor, ROOM.wall);
+    segs.push([cursor, ROOM.y, ROOM.x + ROOM.w - cursor, ROOM.wall]);
+    for (const [x, y, w, h] of segs) {
+      g.fillStyle(COLOR.white, 1).fillRect(x, y, w, h);
+      g.lineStyle(1.2, COLOR.black, 0.85);
+      const horizontal = w > h;
+      const len = horizontal ? w : h;
+      for (let t = 12; t < len - 4; t += 18) {
+        if (horizontal) g.lineBetween(x + t, y + 1, x + t, y + h - 1);
+        else g.lineBetween(x + 1, y + t, x + w - 1, y + t);
+      }
+    }
+    for (const [x, y, w, h] of segs) g.lineStyle(2.5, COLOR.black, 1).strokeRect(x, y, w, h);
     room.add(g);
 
     const type = this.run.current.type;
     const locked = LOCKED_TYPES.includes(type);
     offers.forEach((offer, i) => {
       const dx = xs[i];
-      const view = new DoorView(this, dx, ROOM.y, offer, isBossDoor);
-      const mat = new DoorMat(this, dx, INNER.y + 66, offer);
+      const view = new DoorView(this, dx, ROOM.y, offer, bigDoor);
+      const mat = new DoorMat(this, dx, INNER.y + 70, offer);
       view.setDoorState(locked ? 'locked' : 'closed');
       room.add([mat, view]);
-      this.slots.push({ view, mat, offer, x: dx });
+      const slot: DoorSlot = { view, mat, offer, x: dx };
+      this.slots.push(slot);
+      // tapping the mat you stand on also enters
+      const hit = this.add.rectangle(dx, mat.y, DoorMat.W, DoorMat.H, 0xffffff, 0.001).setInteractive();
+      hit.on('pointerdown', () => {
+        if (this.phase === 'play' && this.nearSlot === slot) this.chooseDoor(slot);
+      });
+      room.add(hit);
     });
+    if (isBossRoom) {
+      // the Kapıcı guards a giant locked door; it shatters when he falls
+      this.bossDoor = new DoorView(this, DOOR_X.center, ROOM.y, null, true);
+      this.bossDoor.setDoorState('locked');
+      room.add(this.bossDoor);
+    }
+    this.enterHint = makeText(this, 0, 0, 'KAPIYA DOĞRU İT ▲', { size: 9, color: '#ffffff' }).setDepth(22).setVisible(false);
+    this.enterHint.setBackgroundColor('#111111').setPadding(4, 2, 4, 2);
+    room.add(this.enterHint);
+    this.pushT = 0;
+
+    // first rooms teach the controls (below the room, where the thumb rests)
+    const tips =
+      this.run.roomNo === 1
+        ? 'dokun ve sürükle: yürü\nhızlı kaydırıp bırak: atıl (dash)\nkapının önüne çık, kapıya doğru it: gir'
+        : this.run.roomNo === 2
+          ? 'saldırı otomatik: sen sadece konum al\nkırmızı uyarıları gör, kaydırıp bırak ve kaç!'
+          : '';
+    if (tips) room.add(makeText(this, W / 2, ROOM.y + ROOM.h + 52, tips, { size: 10, bold: false, color: '#888888' }));
 
     // the door we came through swings shut behind the player
     if (this.run.roomNo > 1) {
@@ -223,7 +304,7 @@ export class RunScene extends Phaser.Scene {
       this.time.delayedCall(450, () => entry.close());
     }
 
-    this.player.setPosition(SPAWN.x, SPAWN.y).setVisible(true).setScale(2).setAlpha(1).setAngle(0);
+    this.player.setPosition(SPAWN.x, SPAWN.y).setVisible(true).setScale(this.heroScale).setAlpha(1).setAngle(0);
 
     // fights
     this.fightRoom = false;
@@ -231,7 +312,8 @@ export class RunScene extends Phaser.Scene {
       this.combat.startBoss();
       this.fightRoom = true;
     } else if (FIGHT_TYPES.includes(type)) {
-      this.combat.startFight(this.run.roomNo, this.run.current.risk, type === 'elite');
+      const force = new URLSearchParams(window.location.search).get('elite') as EnemyId | null;
+      this.combat.startFight(this.run.roomNo, this.run.current.risk, type === 'elite', force ?? undefined);
       this.fightRoom = true;
     } else {
       this.combat.reset();
@@ -246,7 +328,7 @@ export class RunScene extends Phaser.Scene {
     if (cur.type === 'heal' && this.gain > 0) this.combat.floatText(p.x, p.y - 30, `+${this.gain} CAN`, '#2EC47A', 16);
     if (cur.type === 'weapon' && this.run.weapon) this.combat.floatText(p.x, p.y - 30, `${WEAPONS[this.run.weapon].name} SV.${this.run.weaponLevel}`, '#111111', 16);
     if (this.run.roomNo > FINAL_ROOM) this.hud.setBoss('KAPICI', 1);
-    else this.hud.setBoss(null);
+    else if (!this.combat.elite) this.hud.setBoss(null);
     if (cur.type === 'event') this.time.delayedCall(300, () => this.openEvent());
     if (cur.type === 'chest') this.time.delayedCall(300, () => this.openChest());
   }
@@ -257,41 +339,47 @@ export class RunScene extends Phaser.Scene {
     if (p !== 'play') this.joystick.release();
   }
 
+  // ---------------------------------------------------------------- hero look
+
+  private setHero(h: HeroDef): void {
+    this.hero = h;
+    this.player.setFrame(frameName(h.walk[0]));
+    this.heroScale = h.height / this.player.frame.height;
+    this.player.setScale(this.heroScale);
+  }
+
+  private animatePlayer(dt: number, moving: boolean, inputX: number): void {
+    const p = this.player;
+    const h = this.hero;
+    this.animT += dt;
+    this.attackPose = Math.max(0, this.attackPose - dt);
+    this.hurtT = Math.max(0, this.hurtT - dt);
+    let f: string;
+    if (this.dashT > 0) f = h.dash;
+    else if (this.attackPose > 0) f = h.attack;
+    else if (moving && h.walk.length > 1) f = h.walk[Math.floor(this.animT * 8) % h.walk.length];
+    else f = h.walk[0];
+    const fn = frameName(f);
+    if (p.frame.name !== fn) p.setFrame(fn);
+
+    if (this.attackPose > 0) p.setFlipX(Math.cos(this.attackAngle) < 0);
+    else if (Math.abs(inputX) > 0.1) p.setFlipX(inputX < 0);
+    else if (this.dashT > 0) p.setFlipX(this.dashDir.x < 0);
+
+    const walkBob = moving && this.dashT <= 0 ? Math.abs(Math.sin(this.animT * 9)) * 0.06 : Math.sin(this.animT * 3) * 0.015;
+    p.setScale(this.heroScale * (this.dashT > 0 ? 1.08 : 1), this.heroScale * (1 + walkBob));
+    p.setAngle(moving && this.dashT <= 0 && h.walk.length === 1 ? Math.sin(this.animT * 9) * 5 : 0);
+    p.setAlpha(this.invuln > 0 && this.dashT <= 0 && Math.floor(this.invuln * 24) % 2 === 0 ? 0.35 : 1);
+    if (this.hurtT > 0) p.setTint(COLOR.red);
+    else p.clearTint();
+  }
+
   // ---------------------------------------------------------------- input / update
-
-  private createButton(): void {
-    this.btnCd = this.add.graphics().setDepth(72);
-    this.btn = this.add.circle(BTN.x, BTN.y, BTN.r, COLOR.white, 1).setStrokeStyle(3.5, COLOR.black, 1).setDepth(70).setVisible(false);
-    this.btn.setInteractive({ useHandCursor: true });
-    this.btn.on('pointerdown', () => this.onButton());
-    this.btnText = makeText(this, BTN.x, BTN.y, 'DASH', { size: 16 }).setDepth(73).setVisible(false);
-  }
-
-  private updateButton(): void {
-    const show = this.phase === 'play';
-    this.btn.setVisible(show);
-    this.btnText.setVisible(show);
-    this.btnCd.clear();
-    if (!show) return;
-    if (this.nearSlot) {
-      this.btn.setFillStyle(COLOR.black, 1);
-      this.btnText.setText('GİR').setColor('#ffffff');
-      return;
-    }
-    this.btn.setFillStyle(COLOR.white, 1);
-    this.btnText.setColor('#111111');
-    const maxC = this.stats.dashCharges;
-    this.btnText.setText(maxC > 1 ? `DASH\n${this.dashCharges}/${maxC}` : 'DASH');
-    if (this.dashCharges <= 0) {
-      const frac = 1 - Phaser.Math.Clamp(this.dashCd / this.stats.dashCooldown, 0, 1);
-      this.btnCd.fillStyle(COLOR.black, 0.28);
-      this.btnCd.slice(BTN.x, BTN.y, BTN.r - 2, Phaser.Math.DegToRad(-90 + 360 * frac), Phaser.Math.DegToRad(270), false).fillPath();
-    }
-  }
 
   update(_time: number, delta: number): void {
     for (let i = 0; i < this.speed; i++) this.step(Math.min(delta / 1000, 0.05));
-    this.updateButton();
+    const maxC = this.stats.dashCharges;
+    this.hud.setDash(this.dashCharges, maxC, this.dashCharges < maxC ? 1 - Phaser.Math.Clamp(this.dashCd / this.stats.dashCooldown, 0, 1) : 1);
   }
 
   private moveInput(): Phaser.Math.Vector2 {
@@ -326,6 +414,7 @@ export class RunScene extends Phaser.Scene {
       if (this.dashCd <= 0) {
         this.dashCharges++;
         this.dashCd = this.stats.dashCooldown;
+        if (this.dashCharges === this.stats.dashCharges) this.readyPing();
       }
     }
 
@@ -340,21 +429,24 @@ export class RunScene extends Phaser.Scene {
       this.trailT -= dt;
       if (this.trailT <= 0) {
         this.trailT = 0.03;
-        const ghost = this.add.image(p.x, p.y, TILES_KEY, frameOf('player')).setScale(2).setAlpha(0.4).setDepth(19).setFlipX(p.flipX);
+        const ghost = this.add.image(p.x, p.y, ART, p.frame.name).setScale(p.scaleX, p.scaleY).setAlpha(0.4).setDepth(19).setFlipX(p.flipX).setTint(COLOR.blue);
         this.tweens.add({ targets: ghost, alpha: 0, duration: 260, onComplete: () => ghost.destroy() });
       }
       if (this.dashT <= 0) this.endDash();
     } else {
-      this.moveBy(input.x * this.stats.speed * dt, input.y * this.stats.speed * dt);
-      if (Math.abs(input.x) > 0.1) p.setFlipX(input.x < 0);
+      const sp = this.stats.speed * this.combat.slowAt(p.x, p.y);
+      this.moveBy(input.x * sp * dt, input.y * sp * dt);
     }
-    p.setAngle(moving && this.dashT <= 0 ? Math.sin(this.time.now / 45) * 6 : 0);
-    p.setAlpha(this.invuln > 0 && this.dashT <= 0 && Math.floor(this.invuln * 24) % 2 === 0 ? 0.35 : 1);
+    this.animatePlayer(dt, moving, input.x);
 
     this.combat.update(dt);
 
     if (this.run.roomNo > FINAL_ROOM && this.combat.boss && !this.combat.boss.dead) {
       this.hud.setBoss('KAPICI', this.combat.boss.hp / this.combat.boss.maxHp);
+    } else if (this.combat.elite) {
+      const e = this.combat.elite;
+      this.hud.setBoss(e.dead ? null : `ELİT: ${e.def.name}`, e.hp / e.maxHp);
+      if (e.dead) this.combat.elite = null;
     }
 
     // which door mat are we standing on? (only open doors)
@@ -366,6 +458,16 @@ export class RunScene extends Phaser.Scene {
       const bottom = s.mat.y + DoorMat.H / 2 + pad;
       if (Math.abs(p.x - s.mat.x) <= hw && p.y >= ROOM.y && p.y <= bottom) this.nearSlot = s;
     }
+    // walking into the door enters it: keep pushing up for a moment (the mat outline fills)
+    const pushing = this.nearSlot !== null && input.y < -0.3;
+    this.pushT = pushing ? this.pushT + dt : Math.max(0, this.pushT - dt * 3);
+    for (const s of this.slots) s.mat.setPush(s === this.nearSlot ? this.pushT / PUSH_TIME : 0);
+    if (this.enterHint) {
+      const show = this.nearSlot !== null && !pushing;
+      this.enterHint.setVisible(show);
+      if (show && this.nearSlot) this.enterHint.setPosition(this.nearSlot.x, this.nearSlot.mat.y + DoorMat.H / 2 + 12);
+    }
+    if (this.nearSlot && this.pushT >= PUSH_TIME) this.chooseDoor(this.nearSlot);
   }
 
   private moveBy(dx: number, dy: number): void {
@@ -380,20 +482,54 @@ export class RunScene extends Phaser.Scene {
     else this.tryDash();
   }
 
-  private tryDash(): void {
+  /** Dash toward (dx, dy) (a flick), or along the stick / last direction. */
+  private tryDash(dx?: number, dy?: number): void {
     if (this.phase !== 'play' || this.dashT > 0 || this.dashCharges <= 0) return;
-    const input = this.moveInput();
-    this.dashDir.copy(input.length() > 0.2 ? input.normalize() : this.lastDir);
+    if (dx !== undefined && dy !== undefined) this.dashDir.set(dx, dy).normalize();
+    else {
+      const input = this.moveInput();
+      this.dashDir.copy(input.length() > 0.2 ? input.normalize() : this.lastDir);
+    }
+    this.lastDir.copy(this.dashDir);
     this.dashT = 0.17;
     this.invuln = Math.max(this.invuln, 0.3);
     if (this.dashCharges === this.stats.dashCharges) this.dashCd = this.stats.dashCooldown;
     this.dashCharges--;
     audio.sfx('dash');
+    this.combat.fx('fx_whoosh', this.player.x - this.dashDir.x * 10, this.player.y - this.dashDir.y * 10, 34, 220, Math.atan2(this.dashDir.y, this.dashDir.x) + Math.PI);
+  }
+
+  /** Small blue flash on the player when the dash is ready again. */
+  private readyPing(): void {
+    const r = this.add.circle(this.player.x, this.player.y, 14, COLOR.blue, 0).setStrokeStyle(2, COLOR.blue, 0.8).setDepth(19);
+    this.tweens.add({ targets: r, scale: 1.8, alpha: 0, duration: 260, onComplete: () => r.destroy() });
   }
 
   private endDash(): void {
     this.combat.shock(this.player.x, this.player.y);
     if (this.stats.slipBonus > 0) this.slipT = 1.5;
+  }
+
+  // ---------------------------------------------------------------- pause
+
+  private pauseGame(): void {
+    if (this.phase !== 'play') return;
+    this.pausedFrom = this.phase;
+    this.setPhase('paused');
+    this.tweens.pauseAll();
+    this.time.paused = true;
+    showPausePanel(this, {
+      onResume: () => {
+        this.tweens.resumeAll();
+        this.time.paused = false;
+        this.setPhase(this.pausedFrom);
+      },
+      onMenu: () => {
+        this.tweens.resumeAll();
+        this.time.paused = false;
+        this.scene.start('Menu');
+      },
+    });
   }
 
   // ---------------------------------------------------------------- damage / healing
@@ -403,6 +539,7 @@ export class RunScene extends Phaser.Scene {
     const d = Math.max(1, Math.round(dmg * this.stats.taken));
     if (!this.god) this.run.hp -= d;
     this.invuln = 0.6;
+    this.hurtT = 0.12;
     audio.sfx('hurt');
     this.cameras.main.shake(140, 0.006);
     this.hitStopT = Math.max(this.hitStopT, 0.05);
@@ -546,6 +683,9 @@ export class RunScene extends Phaser.Scene {
   private chooseDoor(slot: DoorSlot): void {
     this.setPhase('enter');
     this.nearSlot = null;
+    this.pushT = 0;
+    slot.mat.setPush(0);
+    this.enterHint?.setVisible(false);
     audio.sfx('door');
 
     slot.view.open();
@@ -587,7 +727,9 @@ export class RunScene extends Phaser.Scene {
   /** Runs while the screen is fully black: the next room only exists after the player committed. */
   private advance(offer: DoorOffer): void {
     const hpBefore = this.run.hp;
+    const picking = this.run.roomNo === 1;
     enterRoom(this.run, offer);
+    if (picking && this.run.weapon) this.setHero(HEROES[this.run.weapon]);
     this.refreshStats();
     if (this.stats.roomHeal > 0) this.heal(Math.round(this.run.maxHp * this.stats.roomHeal));
     this.gain = this.run.hp - hpBefore;

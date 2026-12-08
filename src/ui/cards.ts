@@ -4,7 +4,11 @@ import { COLORS } from '../data/colors';
 import { MAX_UPGRADE_LEVEL, UPGRADES } from '../data/upgrades';
 import { audio } from '../systems/audio';
 import type { Card } from '../systems/rewards';
+import { drawFrame, frameButton } from './frame';
+import { glyph } from './glyphs';
 import { makeText } from './text';
+
+const COLOR_ICON: Record<string, string> = { red: 'u_sword', blue: 'u_bolt', green: 'u_heart', purple: 'u_star' };
 
 export interface PickerOptions {
   title: string;
@@ -38,7 +42,7 @@ export class CardPicker extends Phaser.GameObjects.Container {
   private build(cards: Card[]): void {
     this.removeAll(true);
     this.cardsNow = cards;
-    const dim = this.scene.add.rectangle(W / 2, H / 2, W, H, COLOR.white, 0.94).setInteractive();
+    const dim = this.scene.add.rectangle(W / 2, H / 2, W, H, COLOR.white, 0.95).setInteractive();
     this.add(dim);
     this.add(makeText(this.scene, W / 2, 56, this.opts.title, { size: 20 }));
     if (this.opts.subtitle) this.add(makeText(this.scene, W / 2, 82, this.opts.subtitle, { size: 11, bold: false, color: '#666666' }));
@@ -54,7 +58,6 @@ export class CardPicker extends Phaser.GameObjects.Container {
       this.addButton(W / 2, y, 220, 44, `YENİDEN ÇEK (${this.rerollsLeft})`, false, () => {
         if (!this.ready || !this.opts.onReroll) return;
         this.rerollsLeft--;
-        audio.sfx('ui');
         this.build(this.opts.onReroll());
       });
       y += 54;
@@ -98,20 +101,28 @@ export class CardPicker extends Phaser.GameObjects.Container {
       tradeoff = !!def.tradeoff;
     }
 
-    const bg = s.add.rectangle(0, 0, w, h, COLOR.white, 1).setStrokeStyle(3, COLOR.black, 1);
-    const bar = s.add.rectangle(-w / 2 + 8, 0, 16, h - 6, color, 1);
-    c.add([bg, bar]);
-    c.add(makeText(s, -w / 2 + 28, -h / 2 + 22, name, { size: 16, origin: [0, 0.5], align: 'left' }));
-    if (levelText) c.add(makeText(s, w / 2 - 12, -h / 2 + 22, levelText, { size: 13, origin: [1, 0.5], align: 'right', color: '#333333' }));
-    c.add(makeText(s, -w / 2 + 28, -4, desc, { size: 12, bold: false, origin: [0, 0.5], align: 'left', wrap: w - 48 }));
-    if (synergy) c.add(makeText(s, -w / 2 + 28, h / 2 - 22, synergy, { size: 9, bold: false, origin: [0, 0.5], align: 'left', color: '#7a5bb5', wrap: w - 48 }));
-    if (card.kind === 'upgrade' && card.levels > 1) {
-      c.add(s.add.rectangle(w / 2 - 38, h / 2 - 14, 64, 16, COLOR.black, 1));
-      c.add(makeText(s, w / 2 - 38, h / 2 - 14, '2 SEVİYE', { size: 9, color: '#ffffff' }));
-    } else if (tradeoff) {
-      c.add(s.add.rectangle(w / 2 - 34, h / 2 - 14, 56, 16, COLOR.black, 1));
-      c.add(makeText(s, w / 2 - 34, h / 2 - 14, 'TAKAS', { size: 9, color: '#ffffff' }));
-    }
+    const bg = s.add.rectangle(0, 0, w, h, COLOR.white, 0.001);
+    const g = s.add.graphics();
+    drawFrame(g, -w / 2, -h / 2, w, h, { radius: 10 });
+    g.fillStyle(color, 1).fillRoundedRect(-w / 2 + 6, -h / 2 + 6, 34, h - 12, 6);
+    g.lineStyle(2, COLOR.black, 1).strokeRoundedRect(-w / 2 + 6, -h / 2 + 6, 34, h - 12, 6);
+    c.add([bg, g]);
+    const icon = glyph(s, card.kind === 'upgrade' ? COLOR_ICON[UPGRADES[card.id].color] : 'u_potion', -w / 2 + 23, 0, 20);
+    icon.setTintFill(0xffffff);
+    c.add(icon);
+    const tx = -w / 2 + 50;
+    c.add(makeText(s, tx, -h / 2 + 22, name, { size: 15, origin: [0, 0.5], align: 'left' }));
+    if (levelText) c.add(makeText(s, w / 2 - 12, -h / 2 + 22, levelText, { size: 12, origin: [1, 0.5], align: 'right', color: '#333333' }));
+    c.add(makeText(s, tx, -2, desc, { size: 12, bold: false, origin: [0, 0.5], align: 'left', wrap: w - 64 }));
+    if (synergy) c.add(makeText(s, tx, h / 2 - 20, synergy, { size: 9, bold: false, origin: [0, 0.5], align: 'left', color: '#7a5bb5', wrap: w - 64 }));
+    const tag = (label: string, tw: number): void => {
+      const tg = s.add.graphics();
+      tg.fillStyle(COLOR.black, 1).fillRoundedRect(w / 2 - 10 - tw, h / 2 - 22, tw, 15, 4);
+      c.add(tg);
+      c.add(makeText(s, w / 2 - 10 - tw / 2, h / 2 - 14.5, label, { size: 9, color: '#ffffff' }));
+    };
+    if (card.kind === 'upgrade' && card.levels > 1) tag('2 SEVİYE', 62);
+    else if (tradeoff) tag('TAKAS', 50);
 
     bg.setInteractive({ useHandCursor: true });
     bg.on('pointerdown', () => {
@@ -125,9 +136,6 @@ export class CardPicker extends Phaser.GameObjects.Container {
   }
 
   private addButton(x: number, y: number, w: number, h: number, label: string, dark: boolean, onTap: () => void): void {
-    const r = this.scene.add.rectangle(x, y, w, h, dark ? COLOR.black : COLOR.white, 1).setStrokeStyle(3, COLOR.black, 1).setInteractive({ useHandCursor: true });
-    r.on('pointerdown', onTap);
-    this.add(r);
-    this.add(makeText(this.scene, x, y, label, { size: 14, color: dark ? '#ffffff' : '#111111' }));
+    this.add(frameButton(this.scene, x, y, w, h, label, onTap, { dark, size: 14, icon: label.startsWith('YENİDEN') ? 'u_restart' : undefined }));
   }
 }

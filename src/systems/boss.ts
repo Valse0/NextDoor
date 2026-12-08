@@ -1,6 +1,6 @@
 import { INNER } from '../config';
 import { audio } from './audio';
-import type { Combat, Enemy } from './combat';
+import type { Combat, Enemy, P } from './combat';
 
 /**
  * Kapıcı (the Doorkeeper). Three phases by remaining HP:
@@ -16,7 +16,7 @@ const PHASES = [
 ];
 const SLAM_R = 74;
 
-export function updateBoss(c: Combat, e: Enemy, dt: number, p: { x: number; y: number; r: number }): void {
+export function updateBoss(c: Combat, e: Enemy, dt: number, p: P): void {
   const ratio = e.hp / e.maxHp;
   const phase = ratio > 0.66 ? 1 : ratio > 0.33 ? 2 : 3;
   if (phase !== e.phase) {
@@ -42,7 +42,7 @@ export function updateBoss(c: Combat, e: Enemy, dt: number, p: { x: number; y: n
       e.timers.summon = cfg.summon;
       for (let i = 0; i < 2; i++) {
         const side = i === 0 ? -1 : 1;
-        c.spawnEnemy('runner', Math.min(INNER.x + INNER.w - 20, Math.max(INNER.x + 20, s.x + side * 60)), s.y + 40);
+        c.queueSpawn('runner', Math.min(INNER.x + INNER.w - 20, Math.max(INNER.x + 20, s.x + side * 60)), Math.min(INNER.y + INNER.h - 20, s.y + 40), 0.6);
       }
     }
     if (e.timers.atk <= 0) {
@@ -57,6 +57,7 @@ export function updateBoss(c: Combat, e: Enemy, dt: number, p: { x: number; y: n
       e.dur = 0.75;
     }
   } else if (e.state === 'slam') {
+    e.warn = true;
     // aim follows the player for the first half, then locks
     if (e.t < e.dur * 0.5) {
       e.tx = p.x;
@@ -70,6 +71,7 @@ export function updateBoss(c: Combat, e: Enemy, dt: number, p: { x: number; y: n
       e.timers.atk = cfg.slamEvery;
     }
   } else if (e.state === 'ring') {
+    e.warn = true;
     c.teleCircle(s.x, s.y, e.radius + 22, e.t / e.dur);
     if (e.t >= e.dur) {
       c.ring(s.x, s.y, cfg.ringCount, 120, e.dmg * 0.5, (e.t * 3) % 1);

@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
-import { COLOR, FINAL_ROOM } from '../config';
+import { COLOR, FINAL_ROOM, INNER } from '../config';
 import { COLORS } from '../data/colors';
 import { UPGRADES, type UpgradeId } from '../data/upgrades';
 import { WEAPONS } from '../data/weapons';
-import { audio } from '../systems/audio';
 import type { RunState } from '../systems/progression';
+import { drawFrame } from './frame';
+import { glyph, frameName as glyphFrame } from './glyphs';
 import { makeText } from './text';
 
 export class Hud {
@@ -14,47 +15,56 @@ export class Hud {
   private hpText: Phaser.GameObjects.Text;
   private roomText: Phaser.GameObjects.Text;
   private weaponText: Phaser.GameObjects.Text;
+  private weaponIcon: Phaser.GameObjects.Image;
   private bossGfx: Phaser.GameObjects.Graphics;
   private bossText: Phaser.GameObjects.Text;
-  private muteText: Phaser.GameObjects.Text;
+  private dashGfx: Phaser.GameObjects.Graphics;
+  private dashIcon: Phaser.GameObjects.Image;
 
-  constructor(private scene: Phaser.Scene, seed: number) {
+  constructor(private scene: Phaser.Scene, seed: number, onPause: () => void) {
     this.bar = scene.add.graphics().setDepth(50);
     this.pips = scene.add.graphics().setDepth(50);
-    this.hpText = makeText(scene, 92, 21, '', { size: 11, color: '#111111' }).setDepth(51);
-    this.roomText = makeText(scene, 348, 20, '', { size: 15, origin: [1, 0.5], align: 'right' }).setDepth(51);
-    this.weaponText = makeText(scene, 348, 42, '', { size: 10, origin: [1, 0.5], align: 'right', color: '#555555' }).setDepth(51);
+    glyph(scene, 'u_heart', 20, 22, 22).setDepth(52);
+    this.hpText = makeText(scene, 100, 22, '', { size: 11 }).setDepth(51);
+    this.roomText = makeText(scene, 304, 18, '', { size: 14, origin: [1, 0.5], align: 'right' }).setDepth(51);
+    this.weaponText = makeText(scene, 251, 38, '', { size: 9, origin: [0, 0.5], align: 'left', color: '#555555' }).setDepth(51);
+    this.weaponIcon = glyph(scene, 'u_sword', 242, 38, 13).setDepth(51).setVisible(false);
     this.bossGfx = scene.add.graphics().setDepth(50);
-    this.bossText = makeText(scene, 180, 52, '', { size: 11 }).setDepth(51);
-    makeText(scene, 352, 632, `seed ${seed}`, { size: 8, origin: [1, 1], align: 'right', color: '#b5b5b5' }).setDepth(51);
+    this.bossText = makeText(scene, 180, INNER.y + 9, '', { size: 10 }).setDepth(51);
+    this.dashGfx = scene.add.graphics().setDepth(50);
+    this.dashIcon = glyph(scene, 'u_bolt', 186, 22, 18).setDepth(52);
+    makeText(scene, 352, 634, `seed ${seed}`, { size: 7, origin: [1, 1], align: 'right', color: '#c5c5c5' }).setDepth(51);
 
-    this.muteText = makeText(scene, 10, 632, '', { size: 10, origin: [0, 1], align: 'left', color: '#999999' }).setDepth(51);
-    this.muteText.setInteractive({ useHandCursor: true });
-    this.muteText.on('pointerdown', () => {
-      audio.unlock();
-      audio.toggleMute();
-      this.refreshMute();
-    });
-    this.refreshMute();
-  }
-
-  private refreshMute(): void {
-    this.muteText.setText(audio.muted ? 'SES: KAPALI' : 'SES: AÇIK');
+    // pause button (top right)
+    const pg = scene.add.graphics().setDepth(50);
+    drawFrame(pg, 318, 6, 34, 34, { radius: 8, inner: false });
+    glyph(scene, 'u_pause', 335, 23, 16).setDepth(51);
+    const hit = scene.add.rectangle(335, 23, 48, 48, 0xffffff, 0.001).setDepth(53).setInteractive({ useHandCursor: true });
+    hit.on('pointerdown', onPause);
   }
 
   update(run: RunState): void {
-    const x = 12;
-    const y = 12;
-    const w = 160;
+    const x = 34;
+    const y = 13;
+    const w = 140;
     const h = 18;
     const g = this.bar;
     g.clear();
-    g.fillStyle(COLOR.white, 1).fillRect(x, y, w, h);
-    g.fillStyle(COLOR.green, 1).fillRect(x + 2, y + 2, Math.max(0, (w - 4) * (run.hp / run.maxHp)), h - 4);
-    g.lineStyle(2.5, COLOR.black, 1).strokeRect(x, y, w, h);
+    g.fillStyle(COLOR.white, 1).fillRoundedRect(x, y, w, h, 9);
+    const ratio = Math.max(0, run.hp / run.maxHp);
+    if (ratio > 0) g.fillStyle(ratio < 0.4 ? COLOR.red : COLOR.green, 1).fillRoundedRect(x + 3, y + 3, Math.max(8, (w - 6) * ratio), h - 6, 6);
+    g.lineStyle(2.5, COLOR.black, 1).strokeRoundedRect(x, y, w, h, 9);
     this.hpText.setText(`${Math.ceil(run.hp)}/${run.maxHp}`);
     this.roomText.setText(run.roomNo > FINAL_ROOM ? 'BOSS' : `ODA ${run.roomNo}/${FINAL_ROOM}`);
-    this.weaponText.setText(run.weapon ? `${WEAPONS[run.weapon].name} Sv.${run.weaponLevel}` : '');
+    if (run.weapon) {
+      const wd = WEAPONS[run.weapon];
+      this.weaponText.setText(`${wd.name} Sv.${run.weaponLevel}`);
+      this.weaponIcon.setTexture(this.weaponIcon.texture.key, glyphFrame(wd.icon)).setVisible(true);
+      this.weaponIcon.setScale(13 / Math.max(this.weaponIcon.frame.width, this.weaponIcon.frame.height));
+    } else {
+      this.weaponText.setText('');
+      this.weaponIcon.setVisible(false);
+    }
 
     // owned upgrades as small colored tiles with their level
     this.pips.clear();
@@ -62,16 +72,30 @@ export class Hud {
     this.pipTexts = [];
     let i = 0;
     for (const [id, lvl] of Object.entries(run.upgrades) as [UpgradeId, number][]) {
-      const px = 12 + i * 15;
-      const py = 36;
-      this.pips.fillStyle(COLORS[UPGRADES[id].color].hex, 1).fillRect(px, py, 13, 13);
-      this.pips.lineStyle(1.5, COLOR.black, 1).strokeRect(px, py, 13, 13);
-      this.pipTexts.push(makeText(this.scene, px + 6.5, py + 7, String(lvl), { size: 9, color: '#ffffff' }).setDepth(51));
+      const px = 12 + i * 16;
+      const py = 38;
+      this.pips.fillStyle(COLORS[UPGRADES[id].color].hex, 1).fillRoundedRect(px, py, 14, 14, 3);
+      this.pips.lineStyle(1.5, COLOR.black, 1).strokeRoundedRect(px, py, 14, 14, 3);
+      this.pipTexts.push(makeText(this.scene, px + 7, py + 7.5, String(lvl), { size: 9, color: '#ffffff' }).setDepth(51));
       i++;
     }
   }
 
-  /** Boss bar (hp ratio 0-1), pass null to hide. */
+  /** Dash readiness next to the health bar: one pip per charge, the recharging one fills up. */
+  setDash(charges: number, max: number, progress: number): void {
+    const g = this.dashGfx;
+    g.clear();
+    for (let i = 0; i < max; i++) {
+      const cx = 202 + i * 14;
+      const cy = 22;
+      g.lineStyle(2, COLOR.black, 1).strokeCircle(cx, cy, 5);
+      if (i < charges) g.fillStyle(COLOR.blue, 1).fillCircle(cx, cy, 4);
+      else if (i === charges) g.fillStyle(COLOR.blue, 0.35).slice(cx, cy, 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress, false).fillPath();
+    }
+    this.dashIcon.setAlpha(charges > 0 ? 1 : 0.35);
+  }
+
+  /** Boss / elite bar (hp ratio 0-1), pass null to hide. */
   setBoss(label: string | null, ratio = 1): void {
     const g = this.bossGfx;
     g.clear();
@@ -80,10 +104,13 @@ export class Hud {
       return;
     }
     this.bossText.setText(label);
-    const x = 40;
-    const w = 280;
-    g.fillStyle(COLOR.white, 1).fillRect(x, 62, w, 14);
-    g.fillStyle(COLOR.red, 1).fillRect(x + 2, 64, (w - 4) * Math.max(0, ratio), 10);
-    g.lineStyle(2.5, COLOR.black, 1).strokeRect(x, 62, w, 14);
+    // sits just inside the top wall so it never covers the doors
+    const x = 44;
+    const w = 272;
+    const y = INNER.y + 17;
+    g.fillStyle(COLOR.white, 1).fillRoundedRect(x, y, w, 10, 5);
+    if (ratio > 0) g.fillStyle(COLOR.red, 1).fillRoundedRect(x + 2, y + 2, Math.max(6, (w - 4) * ratio), 6, 3);
+    g.lineStyle(2, COLOR.black, 1).strokeRoundedRect(x, y, w, 10, 5);
   }
 }
+

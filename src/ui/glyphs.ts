@@ -1,52 +1,51 @@
 import Phaser from 'phaser';
-import { RES } from '../config';
 
 /**
- * Sprites come from Kenney's 1-Bit Pack (CC0), see CREDITS.md.
- * `public/assets/kenney/tiles.png` is the packed monochrome sheet: 16x16 tiles, 49 columns, no spacing.
- * Every sprite is addressed by [column, row] in that sheet.
+ * All art comes from one atlas cut out of the drawings in assets-src/ (see scripts/extract-art.py).
+ * Frames are addressed by name, e.g. 'bat', 'hero_knight', 'u_heart'.
  */
-export const TILES_KEY = 'tiles';
-export const TILES_PER_ROW = 49;
+export const ART = 'art';
 
-const SPRITES = {
-  // heroes and enemies
-  player: [25, 0],
-  runner: [26, 8], // bat
-  shooter: [26, 9], // witch
-  brute: [30, 8], // grinning monster
-  elite: [29, 8], // crocodile
-  boss: [24, 7], // giant
-  minion: [27, 8], // ghost
-  // weapons
-  g_sword: [32, 7],
-  g_wand: [32, 5],
-  g_dagger: [34, 6],
-  // door-mat icons
-  g_skull: [38, 11],
-  g_heart: [39, 10],
-  g_anvil: [37, 7], // hammer = weapon upgrade
-  g_question: [37, 13],
-  g_chest: [9, 6],
-  g_door: [3, 9],
-} as const;
+/** Old short names still used by data files and UI. */
+const ALIAS: Record<string, string> = {
+  g_sword: 'u_sword',
+  g_wand: 'u_fire',
+  g_dagger: 'i_dagger',
+  g_bow: 'u_bow',
+  g_mace: 'u_mace',
+  g_axe: 'u_axe',
+  g_skull: 'u_skull',
+  g_heart: 'u_heart',
+  g_anvil: 'i_hammer',
+  g_question: 'u_question',
+  g_chest: 'u_chest',
+  g_door: 'u_door',
+};
 
-export type SpriteKey = keyof typeof SPRITES;
-
-export function frameOf(key: SpriteKey): number {
-  const [c, r] = SPRITES[key];
-  return r * TILES_PER_ROW + c;
+export function frameName(key: string): string {
+  return ALIAS[key] ?? key;
 }
 
-export function preloadTiles(scene: Phaser.Scene): void {
-  scene.load.spritesheet(TILES_KEY, 'assets/kenney/tiles.png', { frameWidth: 16, frameHeight: 16 });
+export function preloadArt(scene: Phaser.Scene): void {
+  scene.load.atlas(ART, 'assets/art/atlas.png', 'assets/art/atlas.json');
 }
 
-/** Add a sprite sized in design px (16 source px = designSize). */
-export function glyph(scene: Phaser.Scene, key: SpriteKey | string, x: number, y: number, designSize = 32): Phaser.GameObjects.Image {
-  const img = scene.add.image(x, y, TILES_KEY, frameOf(key as SpriteKey));
-  img.setScale(designSize / 16);
+/** Add a sprite that fits inside a `size` x `size` box (design px). */
+export function glyph(scene: Phaser.Scene, key: string, x: number, y: number, size = 32): Phaser.GameObjects.Image {
+  const img = scene.add.image(x, y, ART, frameName(key));
+  fitTo(img, size);
   return img;
 }
 
-export { RES };
+/** Scale an image so its longest side is `size` design px. */
+export function fitTo(img: Phaser.GameObjects.Image, size: number): Phaser.GameObjects.Image {
+  const f = img.frame;
+  img.setScale(size / Math.max(f.width, f.height));
+  return img;
+}
+
+/** Scale factor that makes the given frame `h` design px tall. */
+export function scaleForHeight(scene: Phaser.Scene, frame: string, h: number): number {
+  const f = scene.textures.getFrame(ART, frameName(frame));
+  return f ? h / f.height : 1;
+}

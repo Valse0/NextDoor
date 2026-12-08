@@ -15,7 +15,7 @@ export const COLOR = {
 } as const;
 
 // The room: outer rectangle (walls included) and wall thickness.
-export const ROOM = { x: 24, y: 84, w: 312, h: 430, wall: 8 } as const;
+export const ROOM = { x: 24, y: 100, w: 312, h: 430, wall: 8 } as const;
 export const INNER = {
   x: ROOM.x + ROOM.wall,
   y: ROOM.y + ROOM.wall,
